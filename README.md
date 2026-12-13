@@ -1,4 +1,4 @@
-# Ledgerly
+#  FinanceTracker
 
 **A local-development personal finance tracker.**
 
