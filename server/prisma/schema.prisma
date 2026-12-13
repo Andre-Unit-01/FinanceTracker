@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// This schema defines the database shape used by Prisma Client. Models become
+// tables, and schema changes are applied through the migration files.
+
+datasource db {
+  provider = "postgresql"
+  // Read the connection string from server/.env instead of hard-coding credentials.
+  url      = env("DATABASE_URL")
+}
+
+// A user owns all finance records. Cascading relations remove those records
+// when the account is deleted.
+model User {
+  id           String        @id @default(cuid())
+  username     String        @unique
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  categories   Category[]
+  transactions Transaction[]
+  budgets      Budget[]
+  monthlyBudgets MonthlyBudget[]
+}
+
+// Categories belong to one user; the compound unique key prevents duplicate
+// category names for that user while allowing different users to reuse names.
+model Category {
+  id          String        @id @default(cuid())
+  userId      String
+  name        String
+  type        TransactionType
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgets     Budget[]
+
+  @@unique([userId, name])
+}
+
+// Each transaction belongs to one user and one category. The index speeds up
+// common queries that filter a user's records by date.
+model Transaction {
+  id              String          @id @default(cuid())
+  userId          String
+  categoryId      String
+  amount          Decimal         @db.Decimal(12, 2)
+  type            TransactionType
+  description     String
+  transactionDate DateTime
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category        Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, transactionDate])
+}
+
+// A category can have one budget per user, month, and year.
+model Budget {
+  id        String   @id @default(cuid())
+  userId    String
+  categoryId String
+  month     Int
+  year      Int
+  amount    Decimal  @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, categoryId, month, year])
+}
+
+// Stores monthly income and savings targets independently of category budgets.
+model MonthlyBudget {
+  id            String   @id @default(cuid())
+  userId        String
+  month         Int
+  year          Int
+  incomeTarget  Decimal  @default(0) @db.Decimal(12, 2)
+  savingsTarget Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month, year])
+}
+
+// Keeping transaction types in an enum prevents unsupported values in the database.
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
